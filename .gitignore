@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Downloaded datasets
+data/raw/
+data/processed/
+
+# Model artifacts
+models/
+
+# Local configuration
+.env
+
+# Generated results
+reports/figures/
+reports/tables/
