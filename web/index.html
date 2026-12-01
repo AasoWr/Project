@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CineSense — Khám phá &amp; Gợi ý Phim</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="topbar-left">
+        <a href="#" class="brand" id="brandHome">
+          <svg class="brand-logo" width="32" height="32" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="cineGrad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fb923c" />
+                <stop offset="100%" stop-color="#ea580c" />
+              </linearGradient>
+            </defs>
+            <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#cineGrad)" />
+            <path d="M14 11.8C14 11 14.9 10.5 15.6 10.9L24.2 16.1C24.9 16.5 24.9 17.5 24.2 17.9L15.6 23.1C14.9 23.5 14 23 14 22.2V11.8Z" fill="#0b0c10" />
+          </svg>
+          <span class="brand-name">CINESENSE</span>
+        </a>
+
+        <div class="status-pill" id="statusPill">
+          <span class="status-dot"></span>
+          <span class="status-text">Đang tải...</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <label class="user-badge" for="globalUserSelect" title="Chọn hồ sơ người dùng">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 20c0-4 4-6 8-6s8 2 8 6" />
+          </svg>
+          <select id="globalUserSelect" class="user-select"></select>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <div class="container app-shell">
+    <!-- LEFT SIDEBAR: THỂ LOẠI PHIM -->
+    <aside class="sidebar" aria-label="Thể loại phim">
+      <div class="sidebar-title">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 6h16M7 12h10M10 18h4" />
+        </svg>
+        <span>THỂ LOẠI PHIM</span>
+      </div>
+      <div class="genre-list" id="genreSidebar">
+        <button type="button" class="genre-btn active" data-genre="">Tất cả</button>
+      </div>
+    </aside>
+
+    <!-- RIGHT MAIN WORKSPACE -->
+    <main class="main-workspace">
+      <nav class="underline-tabs" id="navTabs" role="tablist">
+        <button class="tab-btn active" data-tab="search" role="tab">Khám phá</button>
+        <button class="tab-btn" data-tab="recommend" role="tab">Dành cho bạn</button>
+        <button class="tab-btn" data-tab="similar" role="tab">Phim tương tự</button>
+        <button class="tab-btn" data-tab="evaluation" role="tab">Đánh giá</button>
+      </nav>
+
+      <!-- TAB 1: KHÁM PHÁ -->
+      <section class="tab-panel active" id="tab-search">
+        <form class="search-bar" id="searchForm">
+          <span class="search-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+          </span>
+          <input
+            type="text"
+            id="searchInput"
+            class="search-input"
+            value="phim khoa học viễn tưởng du hành không gian và hố đen"
+            placeholder="Tìm kiếm phim theo mô tả tiếng Việt, nội dung, bối cảnh..."
+            autocomplete="off"
+          />
+          <button type="submit" class="btn-amber">Tìm</button>
+        </form>
+
+        <div class="toolbar-row">
+          <div class="chips-row" id="sampleQueries">
+            <button type="button" class="chip" data-q="phim khoa học viễn tưởng du hành không gian và hố đen">Không gian</button>
+            <button type="button" class="chip" data-q="phim tội phạm mafia gia đình bố già">Mafia</button>
+            <button type="button" class="chip" data-q="phim hoạt hình cảm động về tình bạn của đồ chơi">Hoạt hình</button>
+            <button type="button" class="chip" data-q="phim điều tra án mạng bí ẩn hồi hộp">Trinh thám</button>
+            <button type="button" class="chip" data-q="phim chiến tranh lịch sử anh hùng cảm động">Chiến tranh</button>
+          </div>
+
+          <div class="inline-filters">
+            <select id="filterLang" class="mini-select" title="Ngôn ngữ">
+              <option value="">Ngôn ngữ: Tất cả</option>
+            </select>
+            <select id="searchTopK" class="mini-select" title="Số lượng">
+              <option value="9" selected>9 phim</option>
+              <option value="12">12 phim</option>
+              <option value="18">18 phim</option>
+            </select>
+            <label class="toggle-personal" title="Kết hợp sở thích User đang chọn">
+              <input type="checkbox" id="searchPersonalize" />
+              <span>Cá nhân hóa</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="movie-grid" id="searchResults"></div>
+      </section>
+
+      <!-- TAB 2: DÀNH CHO BẠN -->
+      <section class="tab-panel" id="tab-recommend">
+        <div class="toolbar-row rec-toolbar">
+          <div class="alpha-control">
+            <span class="muted-sm">Trọng số α:</span>
+            <input type="range" id="recAlpha" min="0" max="1" step="0.05" value="0.8" />
+            <span class="mono-badge" id="alphaVal">0.80</span>
+          </div>
+
+          <div class="inline-filters">
+            <select id="recTopK" class="mini-select">
+              <option value="9" selected>Top 9</option>
+              <option value="12">Top 12</option>
+              <option value="18">Top 18</option>
+            </select>
+            <button type="button" class="btn-amber" id="btnRecommend">Cập nhật</button>
+          </div>
+        </div>
+
+        <div class="history-strip">
+          <span class="history-label" id="historyMeta">Đã thích:</span>
+          <div class="history-pills" id="userHistory"></div>
+        </div>
+
+        <div class="movie-grid" id="recResults"></div>
+      </section>
+
+      <!-- TAB 3: PHIM TƯƠNG TỰ -->
+      <section class="tab-panel" id="tab-similar">
+        <div class="sim-bar">
+          <input type="text" id="simFilterInput" class="mini-input" placeholder="Lọc tên phim (Toy Story, Godfather...)" />
+          <select id="simMovieSelect" class="mini-select sim-select"></select>
+          <button type="button" class="btn-amber" id="btnSimilar">Tìm</button>
+        </div>
+
+        <div id="simSourceCard"></div>
+        <div class="movie-grid" id="simResults"></div>
+      </section>
+
+      <!-- TAB 4: ĐÁNH GIÁ -->
+      <section class="tab-panel" id="tab-evaluation">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Mô hình chọn</div>
+            <div class="kpi-value kpi-amber">Hybrid α=0.8</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">RMSE / MAE</div>
+            <div class="kpi-value mono">0.9020 / 0.6877</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">NDCG@10</div>
+            <div class="kpi-value mono">0.0363</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">HitRate@10</div>
+            <div class="kpi-value mono">21.12%</div>
+          </div>
+        </div>
+
+        <div class="charts-grid" id="evalCharts"></div>
+
+        <div class="table-card">
+          <h3>So sánh các mô hình</h3>
+          <div class="table-wrap" id="evalTableWrap"></div>
+        </div>
+
+        <details class="table-card details-card">
+          <summary>Khảo sát trọng số α (0.0 → 1.0)</summary>
+          <div class="table-wrap" id="tuneTableWrap" style="margin-top: 14px;"></div>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <!-- MOVIE DETAIL MODAL -->
+  <div class="modal-backdrop hidden" id="movieModal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <button class="modal-close" id="modalClose" aria-label="Đóng">&times;</button>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=7"></script>
+</body>
+</html>

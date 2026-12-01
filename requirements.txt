@@ -1,11 +1,24 @@
-numpy
-pandas
-scikit-learn
-sentence-transformers
-torch
-matplotlib
-seaborn
-streamlit
+# Core data
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+
+# Machine learning
+scikit-learn>=1.3
+
+# NLP / Embedding
+sentence-transformers>=2.6
+torch>=2.0
+
+# Web server
+starlette>=0.36
+uvicorn>=0.29
+
+# Visualization / Reports
+matplotlib>=3.7
+seaborn>=0.13
+
+# Notebook
 jupyter
 ipykernel
 tqdm
