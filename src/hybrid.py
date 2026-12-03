@@ -65,6 +65,61 @@ class ContentBasedE5Recommender:
         self.user_profiles: Dict[int, np.ndarray] = {}
         self.user_history: Dict[int, Tuple[np.ndarray, np.ndarray]] = {}  # user -> (emb_rows, ratings)
         self.user_seen_movies: Dict[int, set] = {}
+        self.user_seen_tmdbs: Dict[int, set] = {}
+
+    def update_user_from_tmdb_ratings(
+        self,
+        user_id: int,
+        tmdb_ids: List[int],
+        ratings: List[float],
+        seen_movie_ids: Optional[set] = None,
+    ) -> None:
+        """Cập nhật vector hồ sơ E5 của một user theo danh sách (tmdb_id, rating)."""
+        uid = int(user_id)
+        if not tmdb_ids:
+            self.user_means.pop(uid, None)
+            self.user_profiles.pop(uid, None)
+            self.user_history.pop(uid, None)
+            self.user_seen_movies.pop(uid, None)
+            self.user_seen_tmdbs.pop(uid, None)
+            return
+
+        r_all = np.asarray(ratings, dtype=np.float32)
+        self.user_means[uid] = float(r_all.mean())
+        self.user_seen_tmdbs[uid] = {int(t) for t in tmdb_ids}
+        if seen_movie_ids is not None:
+            self.user_seen_movies[uid] = set(seen_movie_ids)
+        else:
+            self.user_seen_movies[uid] = {
+                self.tmdb_to_movie[int(t)] for t in tmdb_ids if int(t) in self.tmdb_to_movie
+            }
+
+        rows, valid_ratings = [], []
+        for tmdb_id, r in zip(tmdb_ids, r_all):
+            row = self.id_to_row.get(int(tmdb_id))
+            if row is not None:
+                rows.append(row)
+                valid_ratings.append(float(r))
+
+        if not rows:
+            self.user_profiles.pop(uid, None)
+            self.user_history.pop(uid, None)
+            return
+
+        rows_arr = np.asarray(rows, dtype=np.int64)
+        r_arr = np.asarray(valid_ratings, dtype=np.float32)
+        self.user_history[uid] = (rows_arr, r_arr)
+
+        # Trọng số ưu tiên các phim user đánh giá tích cực
+        weights = np.maximum(r_arr - 2.5, 0.0)
+        if float(weights.sum()) <= 1e-6:
+            weights = r_arr
+        vecs = self.embeddings[rows_arr]
+        profile = (weights[:, None] * vecs).sum(axis=0)
+        norm = float(np.linalg.norm(profile))
+        if norm > 1e-8:
+            profile = profile / norm
+        self.user_profiles[uid] = profile.astype(np.float32)
 
     def fit(self, train_df: pd.DataFrame) -> "ContentBasedE5Recommender":
         self.global_mean = float(train_df["rating"].mean())
@@ -72,37 +127,15 @@ class ContentBasedE5Recommender:
         self.user_profiles.clear()
         self.user_history.clear()
         self.user_seen_movies.clear()
+        self.user_seen_tmdbs.clear()
 
         for uid, grp in train_df.groupby("userId"):
-            uid = int(uid)
-            ratings = grp["rating"].to_numpy(dtype=np.float32)
-            self.user_means[uid] = float(ratings.mean())
-            self.user_seen_movies[uid] = set(grp["movieId"].astype(int).tolist())
-
-            rows, valid_ratings = [], []
-            for tmdb_id, r in zip(grp["tmdbId"].astype(int), ratings):
-                row = self.id_to_row.get(int(tmdb_id))
-                if row is not None:
-                    rows.append(row)
-                    valid_ratings.append(r)
-
-            if not rows:
-                continue
-
-            rows_arr = np.asarray(rows, dtype=np.int64)
-            r_arr = np.asarray(valid_ratings, dtype=np.float32)
-            self.user_history[uid] = (rows_arr, r_arr)
-
-            # Trọng số ưu tiên các phim user đánh giá tích cực
-            weights = np.maximum(r_arr - 2.5, 0.0)
-            if float(weights.sum()) <= 1e-6:
-                weights = r_arr
-            vecs = self.embeddings[rows_arr]
-            profile = (weights[:, None] * vecs).sum(axis=0)
-            norm = float(np.linalg.norm(profile))
-            if norm > 1e-8:
-                profile = profile / norm
-            self.user_profiles[uid] = profile.astype(np.float32)
+            self.update_user_from_tmdb_ratings(
+                user_id=int(uid),
+                tmdb_ids=grp["tmdbId"].astype(int).tolist(),
+                ratings=grp["rating"].to_numpy(dtype=np.float32).tolist(),
+                seen_movie_ids=set(grp["movieId"].astype(int).tolist()),
+            )
 
         return self
 
@@ -221,6 +254,10 @@ class HybridRecommender:
             if seen:
                 seen_mask = np.isin(candidate_movie_ids, list(seen))
                 hybrid[seen_mask] = -np.inf
+            seen_tmdbs = self.cb_model.user_seen_tmdbs.get(int(user_id), set())
+            if seen_tmdbs:
+                seen_tmdb_mask = np.isin(candidate_tmdb_ids, list(seen_tmdbs))
+                hybrid[seen_tmdb_mask] = -np.inf
 
         k = min(top_k, len(hybrid))
         top_idx = np.argpartition(hybrid, -k)[-k:]

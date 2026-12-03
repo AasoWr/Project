@@ -1,7 +1,14 @@
+const CUSTOM_USER_OFFSET = 100000;
+const STORAGE_KEY = "cinesense_account";
+
 const state = {
   meta: null,
+  accounts: [],
+  currentAccount: null,
+  userRatingsMap: new Map(),
   evalLoaded: false,
   selectedGenre: "",
+  authMode: "register",
 };
 
 const PALETTES = [
@@ -28,6 +35,16 @@ function shortGenres(genresText) {
     .filter(Boolean)
     .slice(0, 2)
     .join(" · ");
+}
+
+function showToast(msg, isError = false) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.color = isError ? "#fda4af" : "#86efac";
+  el.style.borderColor = isError ? "rgba(225, 29, 72, 0.4)" : "rgba(34, 197, 94, 0.35)";
+  el.classList.remove("hidden");
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => el.classList.add("hidden"), 2800);
 }
 
 function getMatchPct(movie, mode) {
@@ -120,6 +137,71 @@ function buildModalScores(m) {
     </div>`;
 }
 
+function renderRatingSection(movieId) {
+  const selectedUid = Number(document.getElementById("globalUserSelect").value || 0);
+  const acc = state.currentAccount;
+  const canRate = acc && selectedUid === Number(acc.virtual_user_id);
+
+  if (!canRate) {
+    return `
+      <div class="rate-box">
+        <span class="rate-label">Muốn chấm điểm để hệ thống học sở thích của bạn?</span>
+        <button type="button" class="btn-amber" id="modalAuthPrompt">Đăng nhập / Tạo tài khoản</button>
+      </div>`;
+  }
+
+  const currentRating = state.userRatingsMap.get(Number(movieId)) || 0;
+  return `
+    <div class="rate-box">
+      <span class="rate-label">Đánh giá của <strong>${escapeHtml(acc.display_name)}</strong>${currentRating ? ` (đã chấm ★${currentRating})` : ""}:</span>
+      <div class="star-group" id="modalStarGroup">
+        ${[1, 2, 3, 4, 5]
+          .map(
+            (star) =>
+              `<button type="button" class="star-btn ${currentRating >= star ? "active" : ""}" data-star="${star}">${star} ★</button>`
+          )
+          .join("")}
+      </div>
+    </div>`;
+}
+
+async function submitMovieRating(movie, rating) {
+  const acc = state.currentAccount;
+  if (!acc) return;
+  const res = await fetch("/api/rate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      account_id: acc.account_id,
+      tmdb_id: movie.id,
+      rating,
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    showToast(data.error || "Không lưu được đánh giá.", true);
+    return;
+  }
+
+  state.userRatingsMap.set(Number(movie.id), Number(rating));
+  acc.rating_count = data.total_ratings;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(acc));
+
+  document.querySelectorAll("#modalStarGroup .star-btn").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.dataset.star) <= rating);
+  });
+  const label = document.querySelector(".rate-box .rate-label");
+  if (label) {
+    label.innerHTML = `Đánh giá của <strong>${escapeHtml(acc.display_name)}</strong> (đã chấm ★${rating}):`;
+  }
+
+  showToast(`Đã lưu ★${rating} cho "${movie.title}" — Đã cập nhật gợi ý!`);
+  await runRecommend();
+  if (document.getElementById("searchPersonalize").checked) {
+    runSemanticSearch();
+  }
+}
+
 function openMovieModal(m) {
   const modal = document.getElementById("movieModal");
   const body = document.getElementById("modalBody");
@@ -131,9 +213,22 @@ function openMovieModal(m) {
     <h2 style="margin:0 0 6px;">${escapeHtml(m.title)} ${m.year ? `(${escapeHtml(m.year)})` : ""}</h2>
     <p class="muted" style="margin:0 0 10px;">${escapeHtml(m.genres_text)} · ${escapeHtml(m.original_language || "N/A")}</p>
     ${buildModalScores(m)}
+    ${renderRatingSection(m.id)}
     <p style="line-height:1.65; font-size:14px; margin:0 0 16px;">${escapeHtml(m.overview)}</p>
     <button class="btn-amber" id="modalFindSimilar">Tìm phim tương tự</button>`;
   modal.classList.remove("hidden");
+
+  const authPromptBtn = document.getElementById("modalAuthPrompt");
+  if (authPromptBtn) {
+    authPromptBtn.addEventListener("click", () => {
+      modal.classList.add("hidden");
+      openAuthModal("register");
+    });
+  }
+
+  document.querySelectorAll("#modalStarGroup .star-btn").forEach((btn) => {
+    btn.addEventListener("click", () => submitMovieRating(m, Number(btn.dataset.star)));
+  });
 
   document.getElementById("modalFindSimilar").addEventListener("click", () => {
     modal.classList.add("hidden");
@@ -149,6 +244,118 @@ function switchTab(tabName) {
   if (tabName === "evaluation" && !state.evalLoaded) {
     loadEvaluation();
   }
+}
+
+async function syncUserRatingsMap(userId) {
+  state.userRatingsMap.clear();
+  if (!userId) return;
+  const res = await fetch(`/api/user/ratings?user_id=${userId}`);
+  const data = await res.json();
+  (data.ratings || []).forEach((r) => {
+    state.userRatingsMap.set(Number(r.tmdbId), Number(r.rating));
+  });
+}
+
+function renderUserSelector(selectedValue = null) {
+  const sel = document.getElementById("globalUserSelect");
+  const prev = selectedValue ?? sel.value;
+  sel.innerHTML = "";
+
+  if (state.accounts.length > 0) {
+    const accGroup = document.createElement("optgroup");
+    accGroup.label = "Tài khoản tự tạo";
+    state.accounts.forEach((acc) => {
+      const opt = document.createElement("option");
+      opt.value = String(acc.virtual_user_id);
+      opt.textContent = `${acc.display_name} (@${acc.username})`;
+      accGroup.appendChild(opt);
+    });
+    sel.appendChild(accGroup);
+  }
+
+  const mlGroup = document.createElement("optgroup");
+  mlGroup.label = "Dữ liệu mẫu (MovieLens)";
+  (state.meta?.users || []).forEach((u) => {
+    const opt = document.createElement("option");
+    opt.value = String(u);
+    opt.textContent = `User ${u}`;
+    mlGroup.appendChild(opt);
+  });
+  sel.appendChild(mlGroup);
+
+  if (prev && Array.from(sel.options).some((o) => o.value === String(prev))) {
+    sel.value = String(prev);
+  }
+}
+
+function updateAuthUI() {
+  const authBtn = document.getElementById("btnOpenAuth");
+  const logoutBtn = document.getElementById("btnLogout");
+  if (state.currentAccount) {
+    authBtn.textContent = `@${state.currentAccount.username}`;
+    logoutBtn.classList.remove("hidden");
+  } else {
+    authBtn.textContent = "Tạo tài khoản";
+    logoutBtn.classList.add("hidden");
+  }
+}
+
+function openAuthModal(mode = "register") {
+  state.authMode = mode;
+  document.querySelectorAll(".auth-tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.auth === mode));
+  document.getElementById("displayNameWrap").classList.toggle("hidden", mode !== "register");
+  document.getElementById("authSubmitBtn").textContent = mode === "register" ? "Tạo tài khoản" : "Đăng nhập";
+  document.getElementById("authError").classList.add("hidden");
+  document.getElementById("authModal").classList.remove("hidden");
+  document.getElementById("authUsername").focus();
+}
+
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  const username = document.getElementById("authUsername").value.trim();
+  const password = document.getElementById("authPassword").value;
+  const displayName = document.getElementById("authDisplayName").value.trim();
+  const errEl = document.getElementById("authError");
+  errEl.classList.add("hidden");
+
+  const endpoint = state.authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+  const payload = state.authMode === "register" ? { username, password, display_name: displayName } : { username, password };
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    errEl.textContent = data.error || "Thao tác thất bại.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+
+  const acc = data.account;
+  state.currentAccount = acc;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(acc));
+
+  const idx = state.accounts.findIndex((a) => a.account_id === acc.account_id);
+  if (idx >= 0) state.accounts[idx] = acc;
+  else state.accounts.unshift(acc);
+
+  renderUserSelector(acc.virtual_user_id);
+  updateAuthUI();
+
+  // Với tài khoản mới chưa có trong ma trận CF, đặt alpha mặc định 0.25 để E5 dẫn dắt cá nhân hóa
+  const alphaInput = document.getElementById("recAlpha");
+  alphaInput.value = "0.25";
+  document.getElementById("alphaVal").textContent = "0.25";
+  document.getElementById("searchPersonalize").checked = true;
+
+  document.getElementById("authModal").classList.add("hidden");
+  document.getElementById("authForm").reset();
+  showToast(`Xin chào ${acc.display_name}! Hãy chấm điểm ★ phim bạn thích để cá nhân hóa.`);
+
+  await syncUserRatingsMap(acc.virtual_user_id);
+  await Promise.all([runRecommend(), runSemanticSearch()]);
 }
 
 async function runSemanticSearch() {
@@ -184,6 +391,7 @@ async function runRecommend() {
   const res = await fetch(`/api/recommend?${qs.toString()}`);
   const data = await res.json();
 
+  document.getElementById("recOnboarding").classList.toggle("hidden", !data.needs_onboarding);
   document.getElementById("historyMeta").textContent = `Đã thích (${data.total_train_interactions}):`;
   const histContainer = document.getElementById("userHistory");
   histContainer.innerHTML = (data.history || [])
@@ -286,9 +494,36 @@ async function bootstrap() {
     if (e.target.id === "movieModal") modal.classList.add("hidden");
   });
 
+  const authModal = document.getElementById("authModal");
+  document.getElementById("btnOpenAuth").addEventListener("click", () => {
+    openAuthModal(state.currentAccount ? "login" : "register");
+  });
+  document.getElementById("authClose").addEventListener("click", () => authModal.classList.add("hidden"));
+  authModal.addEventListener("click", (e) => {
+    if (e.target.id === "authModal") authModal.classList.add("hidden");
+  });
+  document.querySelectorAll(".auth-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => openAuthModal(btn.dataset.auth));
+  });
+  document.getElementById("authForm").addEventListener("submit", handleAuthSubmit);
+
+  document.getElementById("btnLogout").addEventListener("click", async () => {
+    state.currentAccount = null;
+    localStorage.removeItem(STORAGE_KEY);
+    updateAuthUI();
+    const defaultUid = state.meta?.users?.[0] || 1;
+    document.getElementById("globalUserSelect").value = String(defaultUid);
+    document.getElementById("recAlpha").value = "0.8";
+    document.getElementById("alphaVal").textContent = "0.80";
+    await syncUserRatingsMap(defaultUid);
+    runRecommend();
+    showToast("Đã đăng xuất về chế độ người dùng mẫu.");
+  });
+
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+    if (e.key === "Escape") {
       modal.classList.add("hidden");
+      authModal.classList.add("hidden");
     } else if (e.key === "/" && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "SELECT") {
       e.preventDefault();
       switchTab("search");
@@ -299,8 +534,21 @@ async function bootstrap() {
   const metaRes = await fetch("/api/meta");
   const meta = await metaRes.json();
   state.meta = meta;
+  state.accounts = meta.accounts || [];
 
   document.querySelector("#statusPill .status-text").textContent = `${meta.n_movies_indexed.toLocaleString()} phim`;
+
+  // Khôi phục tài khoản đang đăng nhập nếu còn tồn tại trong DB
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved) {
+      const matched = state.accounts.find((a) => a.account_id === saved.account_id);
+      if (matched) state.currentAccount = matched;
+      else localStorage.removeItem(STORAGE_KEY);
+    }
+  } catch {
+    localStorage.removeItem(STORAGE_KEY);
+  }
 
   // Populate left Genre sidebar
   const genreSidebar = document.getElementById("genreSidebar");
@@ -323,11 +571,26 @@ async function bootstrap() {
   const langSel = document.getElementById("filterLang");
   meta.languages.forEach((l) => langSel.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`));
 
-  const globalUserSel = document.getElementById("globalUserSelect");
-  meta.users.forEach((u) => {
-    globalUserSel.insertAdjacentHTML("beforeend", `<option value="${u}">User ${u}</option>`);
-  });
-  globalUserSel.addEventListener("change", () => {
+  const initialUid = state.currentAccount ? state.currentAccount.virtual_user_id : (meta.users?.[0] || 1);
+  renderUserSelector(initialUid);
+  updateAuthUI();
+
+  if (state.currentAccount) {
+    document.getElementById("recAlpha").value = "0.25";
+    document.getElementById("alphaVal").textContent = "0.25";
+  }
+
+  document.getElementById("globalUserSelect").addEventListener("change", async (e) => {
+    const uid = Number(e.target.value);
+    const alphaInput = document.getElementById("recAlpha");
+    if (uid > CUSTOM_USER_OFFSET) {
+      alphaInput.value = "0.25";
+      document.getElementById("alphaVal").textContent = "0.25";
+    } else {
+      alphaInput.value = "0.8";
+      document.getElementById("alphaVal").textContent = "0.80";
+    }
+    await syncUserRatingsMap(uid);
     runRecommend();
     if (document.getElementById("searchPersonalize").checked) {
       runSemanticSearch();
@@ -371,6 +634,7 @@ async function bootstrap() {
     loadSimilarById(document.getElementById("simMovieSelect").value);
   });
 
+  await syncUserRatingsMap(initialUid);
   await Promise.all([runSemanticSearch(), runRecommend(), loadSimilarCatalog()]);
   const firstSimId = document.getElementById("simMovieSelect").value;
   if (firstSimId) loadSimilarById(firstSimId);

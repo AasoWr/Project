@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=6" />
+  <link rel="stylesheet" href="/static/styles.css?v=9" />
 </head>
 <body>
   <header class="topbar">
@@ -41,6 +41,8 @@
           </svg>
           <select id="globalUserSelect" class="user-select"></select>
         </label>
+        <button type="button" class="btn-auth" id="btnOpenAuth">Tạo tài khoản</button>
+        <button type="button" class="btn-logout hidden" id="btnLogout" title="Đăng xuất">Thoát</button>
       </div>
     </div>
   </header>
@@ -135,6 +137,10 @@
           </div>
         </div>
 
+        <div class="onboarding-banner hidden" id="recOnboarding">
+          <span>Tài khoản mới chưa có đánh giá. Bấm vào bất kỳ phim nào ở tab <strong>Khám phá</strong> để chấm điểm ★, hệ thống sẽ cá nhân hóa ngay lập tức.</span>
+        </div>
+
         <div class="history-strip">
           <span class="history-label" id="historyMeta">Đã thích:</span>
           <div class="history-pills" id="userHistory"></div>
@@ -199,6 +205,35 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=7"></script>
+  <!-- AUTH MODAL -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true">
+    <div class="modal-card auth-modal-card">
+      <button class="modal-close" id="authClose" aria-label="Đóng">&times;</button>
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab-btn active" data-auth="register">Tạo tài khoản</button>
+        <button type="button" class="auth-tab-btn" data-auth="login">Đăng nhập</button>
+      </div>
+      <form id="authForm" class="auth-form">
+        <div class="auth-field" id="displayNameWrap">
+          <label for="authDisplayName">Tên hiển thị</label>
+          <input type="text" id="authDisplayName" placeholder="Ví dụ: Nguyễn Văn A" />
+        </div>
+        <div class="auth-field">
+          <label for="authUsername">Tên đăng nhập</label>
+          <input type="text" id="authUsername" required minlength="3" placeholder="nguyenvana (không dấu, >=3 ký tự)" />
+        </div>
+        <div class="auth-field">
+          <label for="authPassword">Mật khẩu</label>
+          <input type="password" id="authPassword" required minlength="4" placeholder="Tối thiểu 4 ký tự" />
+        </div>
+        <div class="auth-error hidden" id="authError"></div>
+        <button type="submit" class="btn-amber" id="authSubmitBtn" style="width:100%; padding:10px;">Tạo tài khoản</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="/static/app.js?v=9"></script>
 </body>
 </html>

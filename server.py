@@ -27,6 +27,7 @@ from src.config import CF_MODELS_DIR, FIGURES_DIR, TABLES_DIR
 from src.data_loader import load_embeddings, load_links_catalog, load_movies_content, load_ratings_splits
 from src.hybrid import ContentBasedE5Recommender, HybridRecommender
 from src.semantic_search import SemanticMovieSearcher
+from src import user_db
 
 WEB_DIR = PROJECT_DIR / "web"
 
@@ -69,6 +70,15 @@ def init_system() -> None:
 
     searcher = SemanticMovieSearcher(movies=movies, embeddings=embeddings, id_to_row=id_to_row)
     cb_model = ContentBasedE5Recommender(embeddings=embeddings, id_to_row=id_to_row, links_df=links_df).fit(train_df)
+
+    # Nạp hồ sơ các tài khoản tự tạo từ SQLite để cá nhân hóa ngay khi khởi động
+    user_db.init_db()
+    for acc_id, acc_ratings in user_db.get_all_accounts_ratings().items():
+        cb_model.update_user_from_tmdb_ratings(
+            user_id=user_db.to_virtual_user_id(acc_id),
+            tmdb_ids=[int(r["tmdbId"]) for r in acc_ratings],
+            ratings=[float(r["rating"]) for r in acc_ratings],
+        )
 
     svd_path = CF_MODELS_DIR / "biased_svd.pkl"
     if svd_path.exists():
@@ -126,6 +136,7 @@ async def api_meta(request: Request) -> JSONResponse:
             "genres": STATE["genres"],
             "languages": STATE["languages"],
             "users": STATE["users"],
+            "accounts": user_db.list_accounts(),
             "n_movies_indexed": int(len(STATE["movies"])),
             "n_train_ratings": int(len(STATE["train_df"])),
             "n_test_ratings": int(len(STATE["test_df"])),
@@ -213,30 +224,153 @@ async def api_recommend(request: Request) -> JSONResponse:
             }
             items.append(_clean_movie_record(row, extra))
 
-    train_df: pd.DataFrame = STATE["train_df"]
-    hist_df = (
-        train_df[train_df["userId"] == user_id]
-        .sort_values(["rating", "timestamp"], ascending=[False, False])
-        .head(12)
-    )
-    history = [
-        {
-            "movieId": int(r["movieId"]),
-            "tmdbId": int(r["tmdbId"]),
-            "title": str(r["title"]),
-            "genres_text": str(r["genres_text"]),
-            "rating": float(r["rating"]),
-        }
-        for _, r in hist_df.iterrows()
-    ]
+    account_id = user_db.from_virtual_user_id(user_id)
+    if account_id is not None:
+        all_acc_ratings = user_db.get_account_ratings(account_id)
+        history = all_acc_ratings[:12]
+        total_interactions = len(all_acc_ratings)
+        is_custom = True
+    else:
+        train_df: pd.DataFrame = STATE["train_df"]
+        hist_df = (
+            train_df[train_df["userId"] == user_id]
+            .sort_values(["rating", "timestamp"], ascending=[False, False])
+            .head(12)
+        )
+        history = [
+            {
+                "movieId": int(r["movieId"]),
+                "tmdbId": int(r["tmdbId"]),
+                "title": str(r["title"]),
+                "genres_text": str(r["genres_text"]),
+                "rating": float(r["rating"]),
+            }
+            for _, r in hist_df.iterrows()
+        ]
+        total_interactions = int((train_df["userId"] == user_id).sum())
+        is_custom = False
 
     return JSONResponse(
         {
             "user_id": user_id,
             "alpha": alpha,
-            "total_train_interactions": int((train_df["userId"] == user_id).sum()),
+            "is_custom_account": is_custom,
+            "needs_onboarding": is_custom and total_interactions == 0,
+            "total_train_interactions": total_interactions,
             "history": history,
             "items": items,
+        }
+    )
+
+
+async def api_auth_register(request: Request) -> JSONResponse:
+    init_system()
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Dữ liệu JSON không hợp lệ."}, status_code=400)
+    try:
+        account = user_db.create_account(
+            username=body.get("username", ""),
+            password=body.get("password", ""),
+            display_name=body.get("display_name", ""),
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return JSONResponse({"account": account}, status_code=201)
+
+
+async def api_auth_login(request: Request) -> JSONResponse:
+    init_system()
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Dữ liệu JSON không hợp lệ."}, status_code=400)
+    account = user_db.authenticate_account(
+        username=body.get("username", ""),
+        password=body.get("password", ""),
+    )
+    if account is None:
+        return JSONResponse({"error": "Sai tên đăng nhập hoặc mật khẩu."}, status_code=401)
+    return JSONResponse({"account": account})
+
+
+async def api_accounts_list(request: Request) -> JSONResponse:
+    init_system()
+    return JSONResponse({"accounts": user_db.list_accounts()})
+
+
+async def api_user_ratings(request: Request) -> JSONResponse:
+    init_system()
+    user_id = int(request.query_params.get("user_id", 0))
+    account_id = user_db.from_virtual_user_id(user_id)
+    if account_id is not None:
+        ratings = user_db.get_account_ratings(account_id)
+        return JSONResponse({"user_id": user_id, "is_custom_account": True, "ratings": ratings})
+    train_df: pd.DataFrame = STATE["train_df"]
+    sub = train_df[train_df["userId"] == user_id].sort_values("timestamp", ascending=False)
+    ratings = [
+        {"tmdbId": int(r["tmdbId"]), "movieId": int(r["movieId"]), "rating": float(r["rating"])}
+        for _, r in sub.iterrows()
+    ]
+    return JSONResponse({"user_id": user_id, "is_custom_account": False, "ratings": ratings})
+
+
+async def api_rate(request: Request) -> JSONResponse:
+    init_system()
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Dữ liệu JSON không hợp lệ."}, status_code=400)
+
+    try:
+        account_id = int(body["account_id"])
+        tmdb_id = int(body["tmdb_id"])
+        rating = float(body["rating"])
+    except (KeyError, TypeError, ValueError):
+        return JSONResponse({"error": "Thiếu hoặc sai định dạng account_id / tmdb_id / rating."}, status_code=400)
+
+    lookup: pd.DataFrame = STATE["movie_lookup"]
+    if tmdb_id not in lookup.index:
+        return JSONResponse({"error": f"Không tìm thấy phim tmdb_id={tmdb_id}."}, status_code=404)
+
+    row = lookup.loc[tmdb_id]
+    if isinstance(row, pd.DataFrame):
+        row = row.iloc[0]
+    title = str(row.get("title") or "")
+    genres_text = str(row.get("genres_text") or "")
+
+    cb_model: ContentBasedE5Recommender = STATE["cb_model"]
+    movie_id = cb_model.tmdb_to_movie.get(tmdb_id)
+
+    try:
+        saved = user_db.upsert_rating(
+            account_id=account_id,
+            tmdb_id=tmdb_id,
+            movie_id=movie_id,
+            title=title,
+            genres_text=genres_text,
+            rating=rating,
+        )
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+    # Cập nhật tức thì hồ sơ vector E5 của tài khoản trong RAM
+    all_acc_ratings = user_db.get_account_ratings(account_id)
+    virtual_uid = user_db.to_virtual_user_id(account_id)
+    cb_model.update_user_from_tmdb_ratings(
+        user_id=virtual_uid,
+        tmdb_ids=[int(r["tmdbId"]) for r in all_acc_ratings],
+        ratings=[float(r["rating"]) for r in all_acc_ratings],
+    )
+
+    return JSONResponse(
+        {
+            "ok": True,
+            "saved": saved,
+            "virtual_user_id": virtual_uid,
+            "total_ratings": len(all_acc_ratings),
+            "history": all_acc_ratings[:12],
         }
     )
 
@@ -308,6 +442,11 @@ routes = [
     Route("/", homepage),
     Route("/api/health", api_health),
     Route("/api/meta", api_meta),
+    Route("/api/accounts", api_accounts_list),
+    Route("/api/auth/register", api_auth_register, methods=["POST"]),
+    Route("/api/auth/login", api_auth_login, methods=["POST"]),
+    Route("/api/user/ratings", api_user_ratings),
+    Route("/api/rate", api_rate, methods=["POST"]),
     Route("/api/search", api_search),
     Route("/api/recommend", api_recommend),
     Route("/api/similar", api_similar),

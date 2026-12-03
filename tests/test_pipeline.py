@@ -7,6 +7,7 @@ Kiểm thử đơn vị cho các module trong src/:
 
 from pathlib import Path
 import sys
+import tempfile
 
 import numpy as np
 import pandas as pd
@@ -18,6 +19,7 @@ if str(PROJECT_DIR) not in sys.path:
 from src.collaborative_filtering import BiasBaselineCF, BiasedSVDCF, ItemKNNCF
 from src.hybrid import ContentBasedE5Recommender, HybridRecommender
 from src.metrics import compute_rmse_mae, evaluate_ranking_for_users, ndcg_at_k, precision_at_k, recall_at_k
+from src import user_db
 
 
 def _make_synthetic_data():
@@ -93,3 +95,27 @@ def test_hybrid_cold_start_fallback():
     # User 1 đã xem 10, 20, 30 -> chỉ còn 40 và 50
     assert set(top_mids.tolist()) == {40, 50}
     assert np.all(np.isfinite(hyb_scores))
+
+
+def test_user_db_and_realtime_profile():
+    train, links, emb, id_to_row = _make_synthetic_data()
+    cb = ContentBasedE5Recommender(emb, id_to_row, links).fit(train)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        db_path = Path(tmpdir) / "test_app.db"
+        user_db.init_db(db_path)
+
+        acc = user_db.create_account("test_user", "secret", "Test User", db_path=db_path)
+        assert acc["username"] == "test_user"
+        assert user_db.authenticate_account("test_user", "secret", db_path=db_path) is not None
+        assert user_db.authenticate_account("test_user", "wrong", db_path=db_path) is None
+
+        user_db.upsert_rating(acc["account_id"], tmdb_id=100, movie_id=10, title="M1", genres_text="Action", rating=5.0, db_path=db_path)
+        ratings = user_db.get_account_ratings(acc["account_id"], db_path=db_path)
+        assert len(ratings) == 1 and ratings[0]["rating"] == 5.0
+
+        vuid = acc["virtual_user_id"]
+        cb.update_user_from_tmdb_ratings(vuid, [100], [5.0])
+        assert vuid in cb.user_profiles
+        scores = cb.score_candidates(vuid, np.array([100, 200], dtype=np.int64))
+        assert np.isclose(scores[0], 1.0, atol=1e-4)

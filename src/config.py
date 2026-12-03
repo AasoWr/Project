@@ -29,6 +29,8 @@ RATINGS_DATASET_PATH = PROCESSED_DIR / "ratings_dataset.csv"
 TRAIN_RATINGS_PATH = PROCESSED_DIR / "train_ratings.csv"
 TEST_RATINGS_PATH = PROCESSED_DIR / "test_ratings.csv"
 LINKS_CATALOG_PATH = PROCESSED_DIR / "links_catalog.csv"
+APP_DB_PATH = DATA_DIR / "app.db"
+CUSTOM_USER_ID_OFFSET = 100000
 
 EMBEDDINGS_PATH = EMBEDDINGS_DIR / "movie_embeddings.npy"
 MOVIE_ID_INDEX_PATH = EMBEDDINGS_DIR / "movie_id_index.json"
