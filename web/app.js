@@ -466,6 +466,7 @@ async function loadEvaluation() {
   const data = await res.json();
   document.getElementById("evalTableWrap").innerHTML = buildHtmlTable(data.comparison);
   document.getElementById("tuneTableWrap").innerHTML = buildHtmlTable(data.tuning, "__none__");
+  document.getElementById("stabilityTableWrap").innerHTML = buildHtmlTable(data.multi_seed, "Hybrid(BiasedSVD");
   document.getElementById("evalCharts").innerHTML = (data.figures || [])
     .map(
       (f) => `
@@ -513,8 +514,8 @@ async function bootstrap() {
     updateAuthUI();
     const defaultUid = state.meta?.users?.[0] || 1;
     document.getElementById("globalUserSelect").value = String(defaultUid);
-    document.getElementById("recAlpha").value = "0.8";
-    document.getElementById("alphaVal").textContent = "0.80";
+    document.getElementById("recAlpha").value = "0.7";
+    document.getElementById("alphaVal").textContent = "0.70";
     await syncUserRatingsMap(defaultUid);
     runRecommend();
     showToast("Đã đăng xuất về chế độ người dùng mẫu.");
@@ -587,8 +588,8 @@ async function bootstrap() {
       alphaInput.value = "0.25";
       document.getElementById("alphaVal").textContent = "0.25";
     } else {
-      alphaInput.value = "0.8";
-      document.getElementById("alphaVal").textContent = "0.80";
+      alphaInput.value = "0.7";
+      document.getElementById("alphaVal").textContent = "0.70";
     }
     await syncUserRatingsMap(uid);
     runRecommend();

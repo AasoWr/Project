@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=9" />
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
 </head>
 <body>
   <header class="topbar">
@@ -123,8 +123,8 @@
         <div class="toolbar-row rec-toolbar">
           <div class="alpha-control">
             <span class="muted-sm">Trọng số α:</span>
-            <input type="range" id="recAlpha" min="0" max="1" step="0.05" value="0.8" />
-            <span class="mono-badge" id="alphaVal">0.80</span>
+            <input type="range" id="recAlpha" min="0" max="1" step="0.05" value="0.7" />
+            <span class="mono-badge" id="alphaVal">0.70</span>
           </div>
 
           <div class="inline-filters">
@@ -166,32 +166,37 @@
         <div class="kpi-grid">
           <div class="kpi-card">
             <div class="kpi-label">Mô hình chọn</div>
-            <div class="kpi-value kpi-amber">Hybrid α=0.8</div>
+            <div class="kpi-value kpi-amber">Hybrid α=0.7</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">RMSE / MAE</div>
-            <div class="kpi-value mono">0.9020 / 0.6877</div>
+            <div class="kpi-value mono">0.9059 / 0.6904</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">NDCG@10</div>
-            <div class="kpi-value mono">0.0363</div>
+            <div class="kpi-label">NDCG@10 (5 seeds)</div>
+            <div class="kpi-value mono">0.0321</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">HitRate@10</div>
-            <div class="kpi-value mono">21.12%</div>
+            <div class="kpi-value mono">20.00%</div>
           </div>
         </div>
 
         <div class="charts-grid" id="evalCharts"></div>
 
         <div class="table-card">
-          <h3>So sánh các mô hình</h3>
+          <h3>So sánh các mô hình trên tập Test (Mean qua 5 seeds)</h3>
           <div class="table-wrap" id="evalTableWrap"></div>
         </div>
 
         <details class="table-card details-card">
-          <summary>Khảo sát trọng số α (0.0 → 1.0)</summary>
+          <summary>Khảo sát trọng số α trên Temporal Validation (0.0 → 1.0)</summary>
           <div class="table-wrap" id="tuneTableWrap" style="margin-top: 14px;"></div>
+        </details>
+
+        <details class="table-card details-card">
+          <summary>Kiểm chứng độ ổn định qua 5 random seeds (0, 7, 42, 123, 2026)</summary>
+          <div class="table-wrap" id="stabilityTableWrap" style="margin-top: 14px;"></div>
         </details>
       </section>
     </main>
@@ -234,6 +239,6 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script src="/static/app.js?v=9"></script>
+  <script src="/static/app.js?v=10"></script>
 </body>
 </html>

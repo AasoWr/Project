@@ -192,7 +192,7 @@ async def api_recommend(request: Request) -> JSONResponse:
     init_system()
     params = request.query_params
     user_id = int(params.get("user_id", STATE["users"][0]))
-    alpha = float(params.get("alpha", 0.8))
+    alpha = float(params.get("alpha", 0.7))
     alpha = min(max(alpha, 0.0), 1.0)
     top_k = min(max(int(params.get("top_k", 12)), 1), 40)
 
@@ -420,18 +420,27 @@ async def api_movies_catalog(request: Request) -> JSONResponse:
 async def api_evaluation(request: Request) -> JSONResponse:
     eval_csv = TABLES_DIR / "evaluation_comparison.csv"
     tune_csv = TABLES_DIR / "hybrid_alpha_tuning.csv"
+    seed_csv = TABLES_DIR / "multi_seed_stability.csv"
 
-    comparison = pd.read_csv(eval_csv).to_dict("records") if eval_csv.exists() else []
-    tuning = pd.read_csv(tune_csv).to_dict("records") if tune_csv.exists() else []
+    def _read_records(path: Path):
+        if not path.exists():
+            return []
+        df = pd.read_csv(path)
+        return df.where(pd.notna(df), "").to_dict("records")
+
+    comparison = _read_records(eval_csv)
+    tuning = _read_records(tune_csv)
+    multi_seed = _read_records(seed_csv)
     figures = []
     for fname, title in [
-        ("model_comparison_ranking.png", "So sánh chỉ số xếp hạng Top-10"),
-        ("model_comparison_error.png", "So sánh sai số RMSE & MAE"),
+        ("model_comparison_ranking.png", "So sánh chỉ số xếp hạng Top-10 (Test)"),
+        ("model_comparison_error.png", "So sánh sai số RMSE & MAE (Test)"),
+        ("hybrid_alpha_tuning.png", "Ảnh hưởng của trọng số α (Temporal Validation)"),
     ]:
         if (FIGURES_DIR / fname).exists():
             figures.append({"url": f"/figures/{fname}", "title": title})
 
-    return JSONResponse({"comparison": comparison, "tuning": tuning, "figures": figures})
+    return JSONResponse({"comparison": comparison, "tuning": tuning, "multi_seed": multi_seed, "figures": figures})
 
 
 async def homepage(request: Request) -> FileResponse:
